@@ -1,6 +1,6 @@
 cli-repo = "MorpheApp/morphe-desktop"
-cli-url = "https://github.com/MorpheApp/morphe-desktop/releases/download/v2.4.0/morphe-desktop-2.4.0-all.jar"
-cli-sha256 = "d5f75c05e6c84731dc18faa658810a3ed49ab32d60b756da8503432e78cf1477"
+cli-url = "https://github.com/MorpheApp/morphe-desktop/releases/download/v2.5.0/morphe-desktop-2.5.0-all.jar"
+cli-sha256 = "d64bb96a1a1e831225783787e1fedf5df6e3a61a9022c86d1a542432c97046be"
 
 [YouTube]
 package = "com.google.android.youtube"

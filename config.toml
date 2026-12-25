@@ -12,11 +12,11 @@ apkmirror-dlurl = "https://www.apkmirror.com/apk/google-inc/youtube"
 
 [X]
 package = "com.twitter.android"
-patches-repo = "crimera/piko-newx"
+patches-repo = "crimera/piko"
 excluded-patches = ["NewX: Restore Twitter branding"]
 apkmirror-dlurl = "https://www.apkmirror.com/apk/x-corp/twitter"
 
 [Instagram]
 package = "com.instagram.android"
-patches-repo = "crimera/piko-ig-lite"
+patches-repo = "crimera/piko"
 apkmirror-dlurl = "https://www.apkmirror.com/apk/instagram/instagram-instagram"

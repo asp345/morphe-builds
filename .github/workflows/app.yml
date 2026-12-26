@@ -44,9 +44,14 @@ jobs:
           printf 'user_pref("browser.startup.page", 0);\n' > "$PROFILE/user.js"
           DISPLAY=:98 MOZ_ENABLE_WAYLAND=0 LIBGL_ALWAYS_SOFTWARE=1 firefox --no-remote --profile "$PROFILE" --new-window file:///tmp/clicktest.html >/dev/null 2>&1 &
           FPID=$!
-          sleep 4
-          WID=$(DISPLAY=:98 xdotool search --name "ClickTest" | head -1 || true)
+          WID=""
+          for i in $(seq 1 30); do
+            WID=$(DISPLAY=:98 xdotool search --name "ClickTest" | head -1 || true)
+            [ -n "$WID" ] && break
+            sleep 1
+          done
           echo "WID=$WID"
+          DISPLAY=:98 xdotool getwindowname "$WID"
           DISPLAY=:98 xdotool windowfocus "$WID" || true
           DISPLAY=:98 xdotool mousemove --sync 120 435
           DISPLAY=:98 xdotool mousedown 1

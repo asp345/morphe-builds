@@ -347,12 +347,12 @@ try {
           try {
             copyFileSync(shotPath, "temp/cf-before-click.xwd");
           } catch {}
-          await clickPoint(env, point.x, point.y);
+          await clickPoint(env, point.x + 90, point.y);
           clicks++;
           lastClick = Date.now();
           const active = run("xdotool", ["getwindowfocus", "getwindowname"], env);
           const loc = run("xdotool", ["getmouselocation"], env);
-          console.error(`clicked Turnstile checkbox (${clicks}/4) at ${point.x},${point.y} active=${(active.stdout || "").trim()} pointer=${(loc.stdout || "").trim()}`);
+          console.error(`clicked Turnstile checkbox (${clicks}/4) at ${point.x + 90},${point.y} active=${(active.stdout || "").trim()} pointer=${(loc.stdout || "").trim()}`);
           await sleep(1500);
           run("xwd", ["-root", "-silent", "-display", xvfb.display, "-out", "temp/cf-after-click.xwd"], env, 16 * 1024 * 1024);
           await sleep(500);

@@ -258,7 +258,9 @@ function findCheckbox(data) {
 }
 
 async function clickPoint(env, x, y) {
-  run("xdotool", ["search", "--onlyvisible", "--name", "Just a moment", "windowactivate", "--sync", "%@"], env);
+  const ids = run("xdotool", ["search", "--onlyvisible", "--name", "Just a moment"], env);
+  const windowId = (ids.stdout || "").split(/\s+/).find(Boolean);
+  if (windowId) run("xdotool", ["windowfocus", "--sync", windowId], env);
   await sleep(100);
   const startX = Math.max(0, x - 80);
   const startY = Math.max(0, y - 25);
@@ -348,7 +350,7 @@ try {
           await clickPoint(env, point.x, point.y);
           clicks++;
           lastClick = Date.now();
-          const active = run("xdotool", ["getactivewindow", "getwindowname"], env);
+          const active = run("xdotool", ["getwindowfocus", "getwindowname"], env);
           const loc = run("xdotool", ["getmouselocation"], env);
           console.error(`clicked Turnstile checkbox (${clicks}/4) at ${point.x},${point.y} active=${(active.stdout || "").trim()} pointer=${(loc.stdout || "").trim()}`);
           await sleep(1500);

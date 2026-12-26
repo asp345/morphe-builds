@@ -39,10 +39,10 @@ jobs:
           EOF
           Xvfb :98 -screen 0 1280x900x24 -nolisten tcp >/dev/null 2>&1 &
           XPID=$!
-          sleep 0.5
+          for i in $(seq 1 20); do [ -e /tmp/.X11-unix/X98 ] && break; sleep 0.2; done
           PROFILE=$(mktemp -d)
           printf 'user_pref("browser.startup.page", 0);\n' > "$PROFILE/user.js"
-          DISPLAY=:98 MOZ_ENABLE_WAYLAND=0 LIBGL_ALWAYS_SOFTWARE=1 firefox --no-remote --profile "$PROFILE" --new-window file:///tmp/clicktest.html >/dev/null 2>&1 &
+          DISPLAY=:98 MOZ_ENABLE_WAYLAND=0 LIBGL_ALWAYS_SOFTWARE=1 firefox --no-remote --profile "$PROFILE" --new-window file:///tmp/clicktest.html >/tmp/clicktest-firefox.log 2>&1 &
           FPID=$!
           WID=""
           for i in $(seq 1 30); do
@@ -51,7 +51,8 @@ jobs:
             sleep 1
           done
           echo "WID=$WID"
-          DISPLAY=:98 xdotool getwindowname "$WID"
+          if [ -z "$WID" ]; then cat /tmp/clicktest-firefox.log; kill "$FPID" "$XPID" 2>/dev/null || true; exit 1; fi
+          DISPLAY=:98 xdotool getwindowname "$WID" 2>/dev/null || DISPLAY=:98 xdotool getwindowname "$WID"
           DISPLAY=:98 xdotool windowfocus "$WID" || true
           DISPLAY=:98 xdotool mousemove --sync 120 435
           DISPLAY=:98 xdotool mousedown 1

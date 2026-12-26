@@ -142,14 +142,15 @@ verify_package() {
 }
 
 get_cf_clearance() {
-	local chrome=${CHROME:-google-chrome} major clearance
-	command -v node >/dev/null || abort "'node' is not installed"
+	local firefox=${FIREFOX:-firefox} major clearance
+	command -v "$firefox" >/dev/null || abort "'$firefox' is not installed"
 	command -v Xvfb >/dev/null || abort "'Xvfb' is not installed"
 	command -v xdotool >/dev/null || abort "'xdotool' is not installed"
-	major=$("$chrome" --version | grep -oE '[0-9]+\.' | head -1) || abort "'$chrome' is not a Chrome binary"
-	USER_AGENT="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}0.0.0 Safari/537.36"
-	pr "Passing the Cloudflare challenge of $1 with $chrome"
-	clearance=$(node cf-clearance.mjs "$chrome" "$1" "$USER_AGENT") || return 1
+	major=$("$firefox" --version | sed -nE 's/.*Firefox ([0-9]+).*/\1/p' | head -1)
+	[ -n "$major" ] || abort "could not determine the Firefox version of '$firefox'"
+	USER_AGENT="Mozilla/5.0 (X11; Linux x86_64; rv:${major}.0) Gecko/20100101 Firefox/${major}.0"
+	pr "Passing the Cloudflare challenge of $1 with $firefox"
+	clearance=$(python3 -I cf-clearance.py "$firefox" "$1" "$USER_AGENT") || return 1
 	printf '.apkmirror.com\tTRUE\t/\tTRUE\t0\tcf_clearance\t%s\n' "$clearance" >>"$TEMP_DIR/cookie.txt"
 }
 

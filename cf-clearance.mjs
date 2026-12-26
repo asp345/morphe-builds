@@ -258,6 +258,8 @@ function findCheckbox(data) {
 }
 
 async function clickPoint(env, x, y) {
+  run("xdotool", ["search", "--onlyvisible", "--name", "Just a moment", "windowactivate", "--sync", "%@"], env);
+  await sleep(100);
   const startX = Math.max(0, x - 80);
   const startY = Math.max(0, y - 25);
   const steps = 8;
@@ -269,7 +271,9 @@ async function clickPoint(env, x, y) {
     await sleep(20);
   }
   await sleep(100);
-  run("xdotool", ["click", "1"], env);
+  run("xdotool", ["mousedown", "1"], env);
+  await sleep(120);
+  run("xdotool", ["mouseup", "1"], env);
 }
 
 const profile = mkdtempSync(join(tmpdir(), "cf-"));
@@ -338,11 +342,18 @@ try {
             copyFileSync(shotPath, "temp/cf-debug.xwd");
           } catch {}
         } else {
+          try {
+            copyFileSync(shotPath, "temp/cf-before-click.xwd");
+          } catch {}
           await clickPoint(env, point.x, point.y);
           clicks++;
           lastClick = Date.now();
-          console.error(`clicked Turnstile checkbox (${clicks}/4) at ${point.x},${point.y}`);
-          await sleep(1000);
+          const active = run("xdotool", ["getactivewindow", "getwindowname"], env);
+          const loc = run("xdotool", ["getmouselocation"], env);
+          console.error(`clicked Turnstile checkbox (${clicks}/4) at ${point.x},${point.y} active=${(active.stdout || "").trim()} pointer=${(loc.stdout || "").trim()}`);
+          await sleep(1500);
+          run("xwd", ["-root", "-silent", "-display", xvfb.display, "-out", "temp/cf-after-click.xwd"], env, 16 * 1024 * 1024);
+          await sleep(500);
           continue;
         }
       }

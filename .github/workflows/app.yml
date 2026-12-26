@@ -48,7 +48,7 @@ jobs:
         if: failure()
         with:
           name: cf-debug-${{ inputs.app }}
-          path: temp/cf-debug.xwd
+          path: temp/cf-*.xwd
           if-no-files-found: ignore
           retention-days: 1
 

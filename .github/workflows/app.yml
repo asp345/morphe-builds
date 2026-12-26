@@ -31,6 +31,32 @@ jobs:
       - name: Install xdotool and xwd
         run: sudo apt-get update -qq && sudo apt-get install -y -qq xdotool x11-apps
 
+      - name: Test xdotool click
+        run: |
+          set -euo pipefail
+          cat > /tmp/clicktest.html <<'EOF'
+          <!doctype html><html><head><title>ClickTest</title></head><body style="margin:0"><button id="b" style="position:absolute;left:103px;top:330px;width:80px;height:40px" onclick="document.title='CLICKED'">X</button></body></html>
+          EOF
+          Xvfb :98 -screen 0 1280x900x24 -nolisten tcp >/dev/null 2>&1 &
+          XPID=$!
+          sleep 0.5
+          PROFILE=$(mktemp -d)
+          printf 'user_pref("browser.startup.page", 0);
+' > "$PROFILE/user.js"
+          DISPLAY=:98 MOZ_ENABLE_WAYLAND=0 LIBGL_ALWAYS_SOFTWARE=1 firefox --no-remote --profile "$PROFILE" --new-window file:///tmp/clicktest.html >/dev/null 2>&1 &
+          FPID=$!
+          sleep 4
+          WID=$(DISPLAY=:98 xdotool search --name "ClickTest" | head -1)
+          echo "WID=$WID"
+          DISPLAY=:98 xdotool windowfocus "$WID"
+          DISPLAY=:98 xdotool mousemove --sync 120 435
+          DISPLAY=:98 xdotool mousedown 1
+          sleep 0.12
+          DISPLAY=:98 xdotool mouseup 1
+          sleep 1
+          DISPLAY=:98 xdotool getwindowname "$WID"
+          kill "$FPID" "$XPID" 2>/dev/null || true
+
       - name: Patch
         env:
           GH_TOKEN: ${{ github.token }}

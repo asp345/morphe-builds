@@ -44,6 +44,14 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: cf-debug-${{ inputs.app }}
+          path: temp/cf-debug.xwd
+          if-no-files-found: ignore
+          retention-days: 1
+
   release:
     needs: patch
     runs-on: ubuntu-latest

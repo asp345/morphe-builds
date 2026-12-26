@@ -147,85 +147,89 @@ function findCheckbox(data) {
   if (stride < 3 || stride > 4) return null;
   const offset = headerSize + ncolors * 12;
   const pixels = width * height;
-  const mask = new Uint8Array(pixels);
+  const brightness = new Uint8Array(pixels);
   for (let y = 0; y < height; y++) {
     const row = offset + y * bytesPerLine;
     for (let x = 0; x < width; x++) {
       const i = row + x * stride;
       if (i + 2 >= data.length) continue;
-      const brightness = Math.max(data[i], data[i + 1], data[i + 2]);
-      if (brightness > 100) mask[y * width + x] = 1;
+      brightness[y * width + x] = Math.max(data[i], data[i + 1], data[i + 2]);
     }
   }
-  const seen = new Uint8Array(pixels);
-  const queue = new Int32Array(pixels);
-  let best = null;
-  for (let start = 0; start < pixels; start++) {
-    if (!mask[start] || seen[start]) continue;
-    let head = 0;
-    let tail = 0;
-    queue[tail++] = start;
-    seen[start] = 1;
-    let minX = width;
-    let maxX = -1;
-    let minY = height;
-    let maxY = -1;
-    let count = 0;
-    while (head < tail) {
-      const index = queue[head++];
-      const x = index % width;
-      const y = (index - x) / width;
-      count++;
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = x + dx;
-        const ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-        const next = ny * width + nx;
-        if (mask[next] && !seen[next]) {
-          seen[next] = 1;
-          queue[tail++] = next;
+  const findInMask = (isForeground) => {
+    const mask = new Uint8Array(pixels);
+    for (let i = 0; i < pixels; i++) if (isForeground(brightness[i])) mask[i] = 1;
+    const seen = new Uint8Array(pixels);
+    const queue = new Int32Array(pixels);
+    let best = null;
+    for (let start = 0; start < pixels; start++) {
+      if (!mask[start] || seen[start]) continue;
+      let head = 0;
+      let tail = 0;
+      queue[tail++] = start;
+      seen[start] = 1;
+      let minX = width;
+      let maxX = -1;
+      let minY = height;
+      let maxY = -1;
+      let count = 0;
+      while (head < tail) {
+        const index = queue[head++];
+        const x = index % width;
+        const y = (index - x) / width;
+        count++;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          const next = ny * width + nx;
+          if (mask[next] && !seen[next]) {
+            seen[next] = 1;
+            queue[tail++] = next;
+          }
         }
       }
-    }
-    const boxWidth = maxX - minX + 1;
-    const boxHeight = maxY - minY + 1;
-    if (boxWidth < 16 || boxWidth > 40 || boxHeight < 16 || boxHeight > 40) continue;
-    if (boxWidth / boxHeight < 0.75 || boxWidth / boxHeight > 1.35) continue;
-    if (count > 1000) continue;
-    const corners = [
-      [minX + 1, minY + 1],
-      [maxX - 1, minY + 1],
-      [minX + 1, maxY - 1],
-      [maxX - 1, maxY - 1],
-    ];
-    const cornerCount = corners.filter(([x, y]) => mask[y * width + x]).length;
-    if (cornerCount < 3) continue;
-    const mids = [
-      [minX + Math.floor(boxWidth / 2), minY],
-      [minX + Math.floor(boxWidth / 2), maxY],
-      [minX, minY + Math.floor(boxHeight / 2)],
-      [maxX, minY + Math.floor(boxHeight / 2)],
-    ];
-    const midCount = mids.filter(([x, y]) => mask[y * width + x]).length;
-    if (midCount < 3) continue;
-    let brightInner = 0;
-    let innerCount = 0;
-    for (let y = minY + 3; y <= maxY - 3; y++) {
-      for (let x = minX + 3; x <= maxX - 3; x++) {
-        innerCount++;
-        if (mask[y * width + x]) brightInner++;
+      const boxWidth = maxX - minX + 1;
+      const boxHeight = maxY - minY + 1;
+      if (boxWidth < 16 || boxWidth > 40 || boxHeight < 16 || boxHeight > 40) continue;
+      if (boxWidth / boxHeight < 0.75 || boxWidth / boxHeight > 1.35) continue;
+      if (count > 1000) continue;
+      const corners = [
+        [minX + 1, minY + 1],
+        [maxX - 1, minY + 1],
+        [minX + 1, maxY - 1],
+        [maxX - 1, maxY - 1],
+      ];
+      const cornerCount = corners.filter(([x, y]) => mask[y * width + x]).length;
+      if (cornerCount < 3) continue;
+      const mids = [
+        [minX + Math.floor(boxWidth / 2), minY],
+        [minX + Math.floor(boxWidth / 2), maxY],
+        [minX, minY + Math.floor(boxHeight / 2)],
+        [maxX, minY + Math.floor(boxHeight / 2)],
+      ];
+      const midCount = mids.filter(([x, y]) => mask[y * width + x]).length;
+      if (midCount < 3) continue;
+      let foregroundInner = 0;
+      let innerCount = 0;
+      for (let y = minY + 3; y <= maxY - 3; y++) {
+        for (let x = minX + 3; x <= maxX - 3; x++) {
+          innerCount++;
+          if (mask[y * width + x]) foregroundInner++;
+        }
+      }
+      if (innerCount && foregroundInner / innerCount >= 0.4) continue;
+      if (!best || count > best.count) {
+        best = { x: Math.round((minX + maxX) / 2), y: Math.round((minY + maxY) / 2), count };
       }
     }
-    if (innerCount && brightInner / innerCount >= 0.4) continue;
-    if (!best || count > best.count) {
-      best = { x: Math.round((minX + maxX) / 2), y: Math.round((minY + maxY) / 2), count };
-    }
-  }
-  return best;
+    return best;
+  };
+  return findInMask((value) => value > 100) || findInMask((value) => value < 140);
 }
 
 async function clickPoint(env, x, y) {
@@ -298,10 +302,17 @@ try {
       continue;
     }
     if (state === "challenge" && clicks < 4 && Date.now() - lastClick >= 8000) {
-      run("xwd", ["-root", "-silent", "-display", xvfb.display, "-out", shotPath], env, 16 * 1024 * 1024);
-      if (existsSync(shotPath)) {
+      const capture = run("xwd", ["-root", "-silent", "-display", xvfb.display, "-out", shotPath], env, 16 * 1024 * 1024);
+      if (capture.status !== 0 || !existsSync(shotPath)) {
+        console.error(`xwd failed: ${(capture.stderr || "").trim()}`);
+      } else {
         const point = findCheckbox(readFileSync(shotPath));
-        if (point) {
+        if (!point) {
+          console.error("no Turnstile checkbox found in the screenshot");
+          try {
+            copyFileSync(shotPath, "temp/cf-debug.xwd");
+          } catch {}
+        } else {
           await clickPoint(env, point.x, point.y);
           clicks++;
           lastClick = Date.now();

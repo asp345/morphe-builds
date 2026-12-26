@@ -150,7 +150,7 @@ get_cf_clearance() {
 	[ -n "$major" ] || abort "could not determine the Firefox version of '$firefox'"
 	USER_AGENT="Mozilla/5.0 (X11; Linux x86_64; rv:${major}.0) Gecko/20100101 Firefox/${major}.0"
 	pr "Passing the Cloudflare challenge of $1 with $firefox"
-	clearance=$(python3 -I cf-clearance.py "$firefox" "$1" "$USER_AGENT") || return 1
+	clearance=$(python3 -I cf-clearance.py "$firefox" "$1") || return 1
 	printf '.apkmirror.com\tTRUE\t/\tTRUE\t0\tcf_clearance\t%s\n' "$clearance" >>"$TEMP_DIR/cookie.txt"
 }
 

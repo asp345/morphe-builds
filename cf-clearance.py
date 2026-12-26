@@ -89,10 +89,8 @@ def start_xvfb():
     raise RuntimeError("could not start Xvfb")
 
 
-def write_profile(profile, user_agent):
-    prefs = dict(USER_JS)
-    prefs["general.useragent.override"] = user_agent
-    lines = [f"user_pref({json.dumps(key)}, {json.dumps(value)});" for key, value in prefs.items()]
+def write_profile(profile):
+    lines = [f"user_pref({json.dumps(key)}, {json.dumps(value)});" for key, value in USER_JS.items()]
     (profile / "user.js").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -151,9 +149,9 @@ def title_state(titles):
     return "unknown"
 
 
-def warm_clearance(firefox, url, user_agent, timeout):
+def warm_clearance(firefox, url, timeout):
     profile = Path(tempfile.mkdtemp(prefix="apkmirror-firefox-"))
-    write_profile(profile, user_agent)
+    write_profile(profile)
     xvfb_proc, display = start_xvfb()
     env = {key: value for key, value in os.environ.items() if key != "WAYLAND_DISPLAY"}
     env.update(
@@ -175,15 +173,21 @@ def warm_clearance(firefox, url, user_agent, timeout):
         )
         deadline = time.monotonic() + timeout
         state = "unknown"
+        titles = []
         cookie = None
+        cookie_seen = False
         while time.monotonic() < deadline:
             if proc.poll() is not None:
                 raise RuntimeError(f"Firefox exited with code {proc.returncode} before Cloudflare cleared")
-            new_state = title_state(window_titles(display))
+            titles = window_titles(display)
+            new_state = title_state(titles)
             if new_state != state:
                 state = new_state
-                print(f"page state: {state}", file=sys.stderr)
+                print(f"page state: {state} titles={titles}", file=sys.stderr)
             cookie = read_clearance(profile)
+            if cookie and not cookie_seen:
+                cookie_seen = True
+                print("clearance cookie issued", file=sys.stderr)
             if cookie and state == "cleared":
                 return cookie
             time.sleep(1)
@@ -197,13 +201,13 @@ def warm_clearance(firefox, url, user_agent, timeout):
 
 
 def main():
-    if len(sys.argv) < 4:
-        print("usage: cf-clearance.py <firefox> <url> <user-agent>", file=sys.stderr)
+    if len(sys.argv) < 3:
+        print("usage: cf-clearance.py <firefox> <url>", file=sys.stderr)
         return 2
-    firefox, url, user_agent = sys.argv[1:4]
+    firefox, url = sys.argv[1:3]
     timeout = float(os.getenv("CF_CLEARANCE_TIMEOUT", "180"))
     try:
-        clearance = warm_clearance(firefox, url, user_agent, timeout)
+        clearance = warm_clearance(firefox, url, timeout)
     except Exception as error:
         print(error, file=sys.stderr)
         return 1

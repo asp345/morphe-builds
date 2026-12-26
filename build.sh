@@ -212,7 +212,7 @@ resolve_version() {
 	local op
 	op=$(java_isolated -jar "$CLI_JAR" list-versions --patches="$PATCHES_FILE" -f "$PKG_NAME" 2>&1) ||
 		abort "list-versions failed: $op"
-	sed -n '/Most common compatible versions:/,$p' <<<"$op" | awk -v re="$VERSION_RE" 'NR > 1 && $1 ~ re {print $1}' | sort -V -u | tail -1
+	sed -n '/Most common compatible versions:/,$p' <<<"$op" | awk -v re="$VERSION_RE" 'NR > 1 && $1 ~ re { $1 = $1; print }' | sort -V -k1,1 -u | tail -1
 }
 
 dl_archive() {
@@ -299,7 +299,7 @@ patch_app() {
 	java_isolated "${args[@]}" || abort "patching failed"
 	[ -f "$out" ] || abort "patched apk was not created"
 	rm -rf "$TEMP_DIR/patch-tmp"
-	jq -e '.success == true and (.failedPatches | length) == 0' "$result" >/dev/null || abort "patching reported failures"
+	jq -e '.success == true and (.failedPatches | length) == 0 and (.appliedPatches | length) > 0' "$result" >/dev/null || abort "patching reported failures or applied no patches"
 	for p in "${excluded[@]}"; do
 		jq -e --arg p "$p" '.appliedPatches | index($p) == null' "$result" >/dev/null || abort "excluded patch '$p' was applied"
 	done

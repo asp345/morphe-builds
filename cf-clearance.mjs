@@ -8,7 +8,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 const [chrome, url, userAgent] = process.argv.slice(2);
 
 const WINDOW = { width: 1280, height: 900 };
-const CHECKBOX = { x: 214, y: 339 };
 const CLICK_INTERVAL = 6000;
 
 async function startXvfb() {
@@ -87,13 +86,42 @@ try {
   const evaluate = async (expression) =>
     (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.value;
 
+  const checkboxPoint = async () => {
+    const doc = await send("DOM.getDocument", { depth: -1, pierce: true });
+    let iframe;
+    const walk = (node) => {
+      if (!node || iframe) return;
+      if (node.nodeName === "IFRAME") {
+        const attrs = node.attributes || [];
+        const src = attrs[attrs.indexOf("src") + 1] || "";
+        const title = attrs[attrs.indexOf("title") + 1] || "";
+        if (src.includes("challenges.cloudflare.com") || /cloudflare/i.test(title)) {
+          iframe = node;
+          return;
+        }
+      }
+      for (const child of node.children || []) walk(child);
+      for (const child of node.shadowRoots || []) walk(child);
+      if (node.contentDocument) walk(node.contentDocument);
+    };
+    walk(doc.root);
+    if (!iframe) return;
+    const box = await send("DOM.getBoxModel", { nodeId: iframe.nodeId });
+    const q = box.model.content;
+    const left = Math.min(q[0], q[2], q[4], q[6]);
+    const top = Math.min(q[1], q[3], q[5], q[7]);
+    const bottom = Math.max(q[1], q[3], q[5], q[7]);
+    return { x: left + 20, y: (top + bottom) / 2 };
+  };
+
   await send("Network.enable");
+  await send("DOM.enable");
   await send("Page.navigate", { url });
-  const origin = await evaluate("({x: screenX, y: screenY + outerHeight - innerHeight})");
 
   let clearance;
   let title = "";
   let lastClick = 0;
+  let lastPoint = "";
   for (let i = 0; i < 90; i++) {
     await sleep(1000);
     clearance = (await send("Network.getAllCookies")).cookies.find((c) => c.name === "cf_clearance");
@@ -101,9 +129,15 @@ try {
     if (clearance && title && !/just a moment/i.test(title)) break;
     if (!/just a moment/i.test(title)) continue;
     if (Date.now() - lastClick < CLICK_INTERVAL) continue;
+    const point = await checkboxPoint();
+    if (!point) continue;
     lastClick = Date.now();
-    const x = origin.x + CHECKBOX.x;
-    const y = origin.y + CHECKBOX.y;
+    const geom = await evaluate(
+      "({ x: screenX, y: screenY, ow: outerWidth, iw: innerWidth, oh: outerHeight, ih: innerHeight, dpr: devicePixelRatio })"
+    );
+    const x = Math.round((geom.x + (geom.ow - geom.iw) / 2 + point.x) * geom.dpr);
+    const y = Math.round((geom.y + (geom.oh - geom.ih) + point.y) * geom.dpr);
+    lastPoint = `${x},${y}`;
     await xdotool(env, ["mousemove", "--sync", String(x - 37), String(y - 22)]);
     await sleep(400);
     await xdotool(env, ["mousemove", "--sync", String(x - 2), String(y + 3)]);
@@ -112,7 +146,9 @@ try {
     await sleep(400);
     await xdotool(env, ["click", "1"]);
   }
-  if (!title || /just a moment/i.test(title)) throw new Error(`page title is still '${title}'`);
+  if (!title || /just a moment/i.test(title)) {
+    throw new Error(`page title is still '${title}'${lastPoint ? ` after clicking ${lastPoint}` : ""}`);
+  }
   if (!clearance) throw new Error("no cf_clearance cookie");
   console.log(clearance.value);
 } catch (e) {
@@ -124,5 +160,7 @@ try {
   xvfb.proc.kill("SIGKILL");
   await new Promise((resolve) => (proc.exitCode !== null || proc.signalCode !== null ? resolve() : proc.once("exit", resolve)));
   await new Promise((resolve) => (xvfb.proc.exitCode !== null || xvfb.proc.signalCode !== null ? resolve() : xvfb.proc.once("exit", resolve)));
-  rmSync(profile, { recursive: true, force: true });
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } catch {}
 }

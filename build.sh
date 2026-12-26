@@ -144,13 +144,15 @@ verify_package() {
 get_cf_clearance() {
 	local firefox=${FIREFOX:-firefox} major clearance
 	command -v "$firefox" >/dev/null || abort "'$firefox' is not installed"
+	command -v node >/dev/null || abort "'node' is not installed"
 	command -v Xvfb >/dev/null || abort "'Xvfb' is not installed"
 	command -v xdotool >/dev/null || abort "'xdotool' is not installed"
+	command -v xwd >/dev/null || abort "'xwd' is not installed"
 	major=$("$firefox" --version | sed -nE 's/.*Firefox ([0-9]+).*/\1/p' | head -1)
 	[ -n "$major" ] || abort "could not determine the Firefox version of '$firefox'"
 	USER_AGENT="Mozilla/5.0 (X11; Linux x86_64; rv:${major}.0) Gecko/20100101 Firefox/${major}.0"
 	pr "Passing the Cloudflare challenge of $1 with $firefox"
-	clearance=$(python3 -I cf-clearance.py "$firefox" "$1") || return 1
+	clearance=$(node cf-clearance.mjs "$firefox" "$1") || return 1
 	printf '.apkmirror.com\tTRUE\t/\tTRUE\t0\tcf_clearance\t%s\n' "$clearance" >>"$TEMP_DIR/cookie.txt"
 }
 

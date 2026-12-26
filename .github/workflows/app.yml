@@ -41,8 +41,7 @@ jobs:
           XPID=$!
           sleep 0.5
           PROFILE=$(mktemp -d)
-          printf 'user_pref("browser.startup.page", 0);
-' > "$PROFILE/user.js"
+          printf 'user_pref("browser.startup.page", 0);\n' > "$PROFILE/user.js"
           DISPLAY=:98 MOZ_ENABLE_WAYLAND=0 LIBGL_ALWAYS_SOFTWARE=1 firefox --no-remote --profile "$PROFILE" --new-window file:///tmp/clicktest.html >/dev/null 2>&1 &
           FPID=$!
           sleep 4

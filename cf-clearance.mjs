@@ -252,11 +252,13 @@ const xvfb = await startXvfb();
 const env = { ...process.env, DISPLAY: xvfb.display };
 delete env.WAYLAND_DISPLAY;
 Object.assign(env, { LIBGL_ALWAYS_SOFTWARE: "1", MOZ_CRASHREPORTER_DISABLE: "1", MOZ_ENABLE_WAYLAND: "0" });
-const proc = spawn(
-  firefox,
-  ["--no-remote", "--profile", profile, "--new-window", url],
-  { stdio: "ignore", env, detached: true }
-);
+const launch = () =>
+  spawn(firefox, ["--no-remote", "--profile", profile, "--new-window", url], {
+    stdio: "ignore",
+    env,
+    detached: true,
+  });
+let proc = launch();
 
 let result;
 try {
@@ -265,6 +267,8 @@ try {
   let lastClick = 0;
   let lastState = "";
   let cookieSeen = false;
+  let cookieAt = 0;
+  let reloads = 0;
   while (Date.now() < deadline) {
     if (proc.exitCode !== null) throw new Error(`Firefox exited with code ${proc.exitCode}`);
     const titles = windowTitles(env);
@@ -276,11 +280,22 @@ try {
     const clearance = readClearance(profile);
     if (clearance && !cookieSeen) {
       cookieSeen = true;
+      cookieAt = Date.now();
       console.error("clearance cookie issued");
     }
     if (state === "cleared" && clearance) {
       result = clearance;
       break;
+    }
+    if (state === "challenge" && clearance && Date.now() - cookieAt >= 3000 && reloads < 2) {
+      reloads++;
+      console.error(`reloading Firefox with the clearance cookie (${reloads}/2)`);
+      await terminate(proc);
+      proc = launch();
+      lastState = "";
+      cookieAt = Date.now();
+      await sleep(2000);
+      continue;
     }
     if (state === "challenge" && clicks < 4 && Date.now() - lastClick >= 8000) {
       run("xwd", ["-root", "-silent", "-display", xvfb.display, "-out", shotPath], env, 16 * 1024 * 1024);

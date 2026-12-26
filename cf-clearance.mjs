@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -338,24 +338,12 @@ try {
         console.error(`xwd failed: ${(capture.stderr || "").trim()}`);
       } else {
         const point = findCheckbox(readFileSync(shotPath));
-        if (!point) {
-          console.error("no Turnstile checkbox found in the screenshot");
-          try {
-            copyFileSync(shotPath, "temp/cf-debug.xwd");
-          } catch {}
-        } else {
-          try {
-            copyFileSync(shotPath, "temp/cf-before-click.xwd");
-          } catch {}
+        if (point) {
           await clickPoint(env, point.x + 90, point.y);
           clicks++;
           lastClick = Date.now();
-          const active = run("xdotool", ["getwindowfocus", "getwindowname"], env);
-          const loc = run("xdotool", ["getmouselocation"], env);
-          console.error(`clicked Turnstile checkbox (${clicks}/4) at ${point.x + 90},${point.y} active=${(active.stdout || "").trim()} pointer=${(loc.stdout || "").trim()}`);
-          await sleep(1500);
-          run("xwd", ["-root", "-silent", "-display", xvfb.display, "-out", "temp/cf-after-click.xwd"], env, 16 * 1024 * 1024);
-          await sleep(500);
+          console.error(`clicked Turnstile checkbox (${clicks}/4) at ${point.x + 90},${point.y}`);
+          await sleep(1000);
           continue;
         }
       }

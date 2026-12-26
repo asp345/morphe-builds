@@ -31,37 +31,6 @@ jobs:
       - name: Install xdotool and xwd
         run: sudo apt-get update -qq && sudo apt-get install -y -qq xdotool x11-apps
 
-      - name: Test xdotool click
-        run: |
-          set -euo pipefail
-          cat > /tmp/clicktest.html <<'EOF'
-          <!doctype html><html><head><title>ClickTest</title></head><body style="margin:0"><button id="b" style="position:absolute;left:103px;top:330px;width:80px;height:40px" onclick="document.title='CLICKED'">X</button></body></html>
-          EOF
-          Xvfb :98 -screen 0 1280x900x24 -nolisten tcp >/dev/null 2>&1 &
-          XPID=$!
-          for i in $(seq 1 20); do [ -e /tmp/.X11-unix/X98 ] && break; sleep 0.2; done
-          PROFILE=$(mktemp -d)
-          printf 'user_pref("browser.startup.page", 0);\n' > "$PROFILE/user.js"
-          DISPLAY=:98 MOZ_ENABLE_WAYLAND=0 LIBGL_ALWAYS_SOFTWARE=1 firefox --no-remote --profile "$PROFILE" --new-window file:///tmp/clicktest.html >/tmp/clicktest-firefox.log 2>&1 &
-          FPID=$!
-          WID=""
-          for i in $(seq 1 30); do
-            WID=$(DISPLAY=:98 xdotool search --name "ClickTest" | head -1 || true)
-            [ -n "$WID" ] && break
-            sleep 1
-          done
-          echo "WID=$WID"
-          if [ -z "$WID" ]; then cat /tmp/clicktest-firefox.log; kill "$FPID" "$XPID" 2>/dev/null || true; exit 1; fi
-          DISPLAY=:98 xdotool getwindowname "$WID" 2>/dev/null || DISPLAY=:98 xdotool getwindowname "$WID"
-          DISPLAY=:98 xdotool windowfocus "$WID" || true
-          DISPLAY=:98 xdotool mousemove --sync 120 435
-          DISPLAY=:98 xdotool mousedown 1
-          sleep 0.12
-          DISPLAY=:98 xdotool mouseup 1
-          sleep 1
-          DISPLAY=:98 xdotool getwindowname "$WID"
-          kill "$FPID" "$XPID" 2>/dev/null || true
-
       - name: Patch
         env:
           GH_TOKEN: ${{ github.token }}
@@ -74,14 +43,6 @@ jobs:
           path: build/${{ inputs.app }}/
           if-no-files-found: error
           retention-days: 3
-
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: cf-debug-${{ inputs.app }}
-          path: temp/cf-*.xwd
-          if-no-files-found: ignore
-          retention-days: 1
 
   release:
     needs: patch

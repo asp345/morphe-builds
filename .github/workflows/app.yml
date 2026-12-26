@@ -45,9 +45,9 @@ jobs:
           DISPLAY=:98 MOZ_ENABLE_WAYLAND=0 LIBGL_ALWAYS_SOFTWARE=1 firefox --no-remote --profile "$PROFILE" --new-window file:///tmp/clicktest.html >/dev/null 2>&1 &
           FPID=$!
           sleep 4
-          WID=$(DISPLAY=:98 xdotool search --name "ClickTest" | head -1)
+          WID=$(DISPLAY=:98 xdotool search --name "ClickTest" | head -1 || true)
           echo "WID=$WID"
-          DISPLAY=:98 xdotool windowfocus "$WID"
+          DISPLAY=:98 xdotool windowfocus "$WID" || true
           DISPLAY=:98 xdotool mousemove --sync 120 435
           DISPLAY=:98 xdotool mousedown 1
           sleep 0.12

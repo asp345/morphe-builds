@@ -148,88 +148,113 @@ function findCheckbox(data) {
   const offset = headerSize + ncolors * 12;
   const pixels = width * height;
   const brightness = new Uint8Array(pixels);
+  const histogram = new Uint32Array(256);
   for (let y = 0; y < height; y++) {
     const row = offset + y * bytesPerLine;
     for (let x = 0; x < width; x++) {
       const i = row + x * stride;
       if (i + 2 >= data.length) continue;
-      brightness[y * width + x] = Math.max(data[i], data[i + 1], data[i + 2]);
+      const value = Math.max(data[i], data[i + 1], data[i + 2]);
+      brightness[y * width + x] = value;
+      histogram[value]++;
     }
   }
-  const findInMask = (isForeground) => {
-    const mask = new Uint8Array(pixels);
-    for (let i = 0; i < pixels; i++) if (isForeground(brightness[i])) mask[i] = 1;
-    const seen = new Uint8Array(pixels);
-    const queue = new Int32Array(pixels);
-    let best = null;
-    for (let start = 0; start < pixels; start++) {
-      if (!mask[start] || seen[start]) continue;
-      let head = 0;
-      let tail = 0;
-      queue[tail++] = start;
-      seen[start] = 1;
-      let minX = width;
-      let maxX = -1;
-      let minY = height;
-      let maxY = -1;
-      let count = 0;
-      while (head < tail) {
-        const index = queue[head++];
-        const x = index % width;
-        const y = (index - x) / width;
-        count++;
+  let background = 0;
+  for (let i = 1; i < 256; i++) if (histogram[i] > histogram[background]) background = i;
+  const foreground = new Uint8Array(pixels);
+  const threshold = background > 128 ? Math.max(0, background - 60) : Math.min(255, background + 60);
+  for (let i = 0; i < pixels; i++) {
+    if (background > 128 ? brightness[i] < threshold : brightness[i] > threshold) foreground[i] = 1;
+  }
+  const radius = 2;
+  const dilated = new Uint8Array(pixels);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (!foreground[y * width + x]) continue;
+      for (let dy = -radius; dy <= radius; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= height) continue;
+        for (let dx = -radius; dx <= radius; dx++) {
+          const nx = x + dx;
+          if (nx < 0 || nx >= width) continue;
+          dilated[ny * width + nx] = 1;
+        }
+      }
+    }
+  }
+  const seen = new Uint8Array(pixels);
+  const queue = new Int32Array(pixels);
+  let best = null;
+  for (let start = 0; start < pixels; start++) {
+    if (!dilated[start] || seen[start]) continue;
+    let head = 0;
+    let tail = 0;
+    queue[tail++] = start;
+    seen[start] = 1;
+    let minX = width;
+    let maxX = -1;
+    let minY = height;
+    let maxY = -1;
+    let originalCount = 0;
+    while (head < tail) {
+      const index = queue[head++];
+      const x = index % width;
+      const y = (index - x) / width;
+      if (foreground[index]) {
+        originalCount++;
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
         if (y > maxY) maxY = y;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const nx = x + dx;
-          const ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-          const next = ny * width + nx;
-          if (mask[next] && !seen[next]) {
-            seen[next] = 1;
-            queue[tail++] = next;
-          }
-        }
       }
-      const boxWidth = maxX - minX + 1;
-      const boxHeight = maxY - minY + 1;
-      if (boxWidth < 16 || boxWidth > 40 || boxHeight < 16 || boxHeight > 40) continue;
-      if (boxWidth / boxHeight < 0.75 || boxWidth / boxHeight > 1.35) continue;
-      if (count > 1000) continue;
-      const corners = [
-        [minX + 1, minY + 1],
-        [maxX - 1, minY + 1],
-        [minX + 1, maxY - 1],
-        [maxX - 1, maxY - 1],
-      ];
-      const cornerCount = corners.filter(([x, y]) => mask[y * width + x]).length;
-      if (cornerCount < 3) continue;
-      const mids = [
-        [minX + Math.floor(boxWidth / 2), minY],
-        [minX + Math.floor(boxWidth / 2), maxY],
-        [minX, minY + Math.floor(boxHeight / 2)],
-        [maxX, minY + Math.floor(boxHeight / 2)],
-      ];
-      const midCount = mids.filter(([x, y]) => mask[y * width + x]).length;
-      if (midCount < 3) continue;
-      let foregroundInner = 0;
-      let innerCount = 0;
-      for (let y = minY + 3; y <= maxY - 3; y++) {
-        for (let x = minX + 3; x <= maxX - 3; x++) {
-          innerCount++;
-          if (mask[y * width + x]) foregroundInner++;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        const next = ny * width + nx;
+        if (dilated[next] && !seen[next]) {
+          seen[next] = 1;
+          queue[tail++] = next;
         }
-      }
-      if (innerCount && foregroundInner / innerCount >= 0.4) continue;
-      if (!best || count > best.count) {
-        best = { x: Math.round((minX + maxX) / 2), y: Math.round((minY + maxY) / 2), count };
       }
     }
-    return best;
-  };
-  return findInMask((value) => value > 100) || findInMask((value) => value < 140);
+    if (maxX < 0) continue;
+    const boxWidth = maxX - minX + 1;
+    const boxHeight = maxY - minY + 1;
+    if (boxWidth < 12 || boxWidth > 45 || boxHeight < 12 || boxHeight > 45) continue;
+    if (boxWidth / boxHeight < 0.5 || boxWidth / boxHeight > 2) continue;
+    if (boxWidth * boxHeight < 300) continue;
+    if (originalCount > 1000) continue;
+    const corners = [
+      [minX + 1, minY + 1],
+      [maxX - 1, minY + 1],
+      [minX + 1, maxY - 1],
+      [maxX - 1, maxY - 1],
+    ];
+    const cornerCount = corners.filter(([x, y]) => dilated[y * width + x]).length;
+    if (cornerCount < 3) continue;
+    const mids = [
+      [minX + Math.floor(boxWidth / 2), minY],
+      [minX + Math.floor(boxWidth / 2), maxY],
+      [minX, minY + Math.floor(boxHeight / 2)],
+      [maxX, minY + Math.floor(boxHeight / 2)],
+    ];
+    const midCount = mids.filter(([x, y]) => dilated[y * width + x]).length;
+    if (midCount < 3) continue;
+    let foregroundInner = 0;
+    let innerCount = 0;
+    for (let y = minY + 4; y <= maxY - 4; y++) {
+      for (let x = minX + 4; x <= maxX - 4; x++) {
+        innerCount++;
+        if (foreground[y * width + x]) foregroundInner++;
+      }
+    }
+    if (innerCount && foregroundInner > 0) continue;
+    if (!best || originalCount > best.count) {
+      best = { x: Math.round((minX + maxX) / 2), y: Math.round((minY + maxY) / 2), count: originalCount };
+    }
+  }
+  return best;
 }
 
 async function clickPoint(env, x, y) {
